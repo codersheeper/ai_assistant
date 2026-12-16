@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     memory: MemorySettings = Field(default_factory=MemorySettings)
     storage_dir: Path = Path("data")
     upload_max_bytes: int = 20 * 1024 * 1024
-    max_iterations: int = 6
+    max_iterations: int = 10
     chunk_size: int = 600
     chunk_overlap: int = 100
 

@@ -9,7 +9,7 @@ log = logging.getLogger(__name__)
 
 
 class ReActPlanner:
-    def __init__(self, model: Any, max_iterations: int = 6) -> None:
+    def __init__(self, model: Any, max_iterations: int = 10) -> None:
         self.model, self.max_iterations = model, max_iterations
 
     def run(self, messages: Sequence[Any], tools: list[Any]) -> AgentResult:
