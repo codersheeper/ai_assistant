@@ -98,7 +98,6 @@ radar_agent/
 │   └── agent/                    # assistant.py, schemas.py
 ├── data/                         # uploads/, vector_db/, memory.json（加入 .gitignore）
 ├── tests/
-├── .env.example
 ├── requirements.txt
 └── README.md
 

@@ -21,10 +21,22 @@ class MemorySettings(BaseModel):
     persist: bool = False  # 是否持久化记忆。
 
 
+class RedisSettings(BaseModel):
+    """Redis connection settings; domain key decoding belongs to the service."""
+    host: str = "127.0.0.1"
+    port: int = 6379
+    db: int = 0
+    username: str | None = None
+    password: str | None = None
+    timeout: float = 5.0
+    key_prefix: str = ""
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="RADAR_", env_nested_delimiter="__", env_file=".env", extra="ignore")
     llm: LLMSettings = Field(default_factory=LLMSettings)
     memory: MemorySettings = Field(default_factory=MemorySettings)
+    redis: RedisSettings = Field(default_factory=RedisSettings)
     storage_dir: Path = Path("data")
     upload_max_bytes: int = 20 * 1024 * 1024
     max_iterations: int = 10

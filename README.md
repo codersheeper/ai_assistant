@@ -23,7 +23,6 @@ radar_agent/app/
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env
 ollama pull qwen3:8b
 ollama pull nomic-embed-text
 python -m radar_agent.app.main
