@@ -1,4 +1,4 @@
-"""调用强对流查询。时间为 UTC Unix 秒。"""
+"""调用强对流查询。时间为 Asia/Shanghai 的 Unix 秒。"""
 import json
 
 from radar_agent.app.config import RedisSettings

@@ -1,6 +1,5 @@
 """Decorator-based registry with builtin module discovery."""
 import importlib, pkgutil
-from pathlib import Path
 from typing import Any, Callable
 
 

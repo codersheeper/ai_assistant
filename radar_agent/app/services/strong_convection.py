@@ -1,6 +1,7 @@
 """Redis-backed strong-convection query service."""
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any, Protocol
+from zoneinfo import ZoneInfo
 import redis
 from redis import Redis
 from ..config import RedisSettings
@@ -57,8 +58,8 @@ class StrongConvectionQueryService:
                         "type_code": weather_type['type_code'],
                         "type_name": weather_type['type_name'],
                         "count": len(records),
-                        "start_time": datetime.fromtimestamp(float(records[0]), timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
-                        "end_time": datetime.fromtimestamp(float(records[-1]), timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+                        "start_time": datetime.fromtimestamp(float(records[0]), ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S"),
+                        "end_time": datetime.fromtimestamp(float(records[-1]), ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S"),
                     }
                 )
 
@@ -77,7 +78,7 @@ class StrongConvectionQueryService:
             "query": {
                 "start_time": start_time,
                 "end_time": end_time,
-                "timezone": "UTC",
+                "timezone": "Asia/Shanghai",
                 "sites": sites,
             },
             "sites": site_results,
