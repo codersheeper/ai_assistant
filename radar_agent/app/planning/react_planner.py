@@ -8,6 +8,26 @@ from ..agent.schemas import AgentResult
 log = logging.getLogger(__name__)
 
 
+def _trace(messages: Sequence[Any]) -> list[dict]:
+    """Record model tool selections and tool results in call order."""
+    steps: list[dict] = []
+    for message in messages:
+        message_type = getattr(message, "type", "")
+        if message_type == "ai":
+            content = message.content.strip() if isinstance(message.content, str) else ""
+            if content and getattr(message, "tool_calls", None):
+                steps.append({"type": "thought", "content": content})
+            for call in getattr(message, "tool_calls", None) or []:
+                steps.append({"type": "tool_call", "tool": call.get("name", ""), "args": call.get("args", {})})
+        elif message_type == "tool":
+            steps.append({
+                "type": "tool_result",
+                "tool": getattr(message, "name", ""),
+                "content": str(getattr(message, "content", ""))[:1500],
+            })
+    return steps
+
+
 class ReActPlanner:
     def __init__(self, model: Any, max_iterations: int = 10) -> None:
         self.model, self.max_iterations = model, max_iterations
@@ -20,8 +40,7 @@ class ReActPlanner:
             log.exception("Planner execution failed")
             return AgentResult(text=f"执行遇到问题，请简化问题后重试。（{exc}）")
         all_messages = state.get("messages", [])
-        answer = next((m.content for m in reversed(all_messages) if getattr(m, "type", "") == "ai" and isinstance(m.content, str)), "")
-        tool_messages = [m for m in all_messages if getattr(m, "type", "") == "tool"]
-        steps = [{"tool": getattr(m, "name", ""), "content": str(getattr(m, "content", ""))[:300]} for m in tool_messages]
-        artifacts = [m.artifact for m in tool_messages if getattr(m, "artifact", None) is not None]
+        answer = next((m.content for m in reversed(all_messages) if getattr(m, "type", "") == "ai" and isinstance(m.content, str) and not getattr(m, "tool_calls", None)), "")
+        steps = _trace(all_messages)
+        artifacts = [m.artifact for m in all_messages if getattr(m, "type", "") == "tool" and getattr(m, "artifact", None) is not None]
         return AgentResult(text=answer, artifacts=artifacts, steps=steps)

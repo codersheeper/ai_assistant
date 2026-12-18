@@ -13,6 +13,7 @@ class KnowledgeService:
     def ingest(self, documents) -> list[IngestReport]:
         reports = []
         for doc in documents:
+            print(f"ingesting {doc.metadata['file_name']}")
             digest = doc.metadata["file_hash"]
             old = next((s for s in self.list_sources() if s["file_hash"] == digest), None)
             source_id = old["source_id"] if old else uuid4().hex

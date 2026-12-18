@@ -1,11 +1,9 @@
 """CLI entrypoint and local service composition."""
 from pathlib import Path
-import logging
 from .config import get_settings
 from .llm.factory import build_llm, build_embeddings, check_ollama
 from .planning.react_planner import ReActPlanner
 from .tools.registry import registry
-from .tools import builtin  # noqa: F401
 from .memory.short_term import ShortTermMemory
 from .memory.knowledge.vector_store import LocalVectorStore
 from .memory.knowledge.service import KnowledgeService
@@ -30,7 +28,6 @@ def build_assistant() -> RadarAssistant:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     status = check_ollama(get_settings().llm)
     if not status["reachable"] or status["missing"]: print(status["message"]); return
     assistant = build_assistant(); bind_assistant(assistant)
@@ -50,7 +47,8 @@ def main() -> None:
             else: print("编号无效")
             continue
         if line:
-            result = assistant.chat(line); print(result.text)
+            result = assistant.chat(line)
+            print(result.text)
 
 
 if __name__ == "__main__": main()

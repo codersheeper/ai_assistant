@@ -1,25 +1,56 @@
 import json
+from datetime import datetime
+from typing import Literal
+from zoneinfo import ZoneInfo
 
 from langchain.tools import tool
 from pydantic import BaseModel, Field
 
 from ...services.strong_convection import StrongConvectionQueryService
+from ...utils import TimeRangeResolver
 from ..registry import registry
 
 
 class StrongConvectionArgs(BaseModel):
     sites: list[str] = Field(
-        description="要查询的雷达站点编号列表，例如 [\"Z9571\"]。用户未指定站点时传空列表。"
+        min_length=1,
+        description=(
+            "必填，至少一个雷达站点编号，例如 [\"Z9571\"]。"
+            "用户未指定站点时，先调用 query_sites 获取可用站点，再传入站点编号。禁止传空列表。"
+        ),
     )
-    start_time: str = Field(
-        description="查询开始时间，秒级 Unix 时间戳，例如 1795425300"
+    range_type: Literal[
+        "today",
+        "yesterday",
+        "day_before_yesterday",
+        "last_n_days",
+        "last_week",
+        "last_month",
+        "last_year",
+    ] = Field(
+        description=(
+            "查询范围：今天、昨天、前天、最近N天、最近一周、最近一个月、最近一年。"
+            "最近三天传 last_n_days 并设置 days=3；最近三周设置 days=21。"
+        )
     )
-    end_time: str = Field(
-        description="查询结束时间，秒级 Unix 时间戳，例如 1795428180"
+    days: int | None = Field(
+        default=None,
+        ge=1,
+        le=365,
+        description="仅 range_type=last_n_days 时填写天数，例如最近三周传 21。",
+    )
+    weather_types: list[Literal["HI", "OHP", "TS", "TVS"]] | None = Field(
+        default=None,
+        description=(
+            "要查询的天气类型，只能是 HI 冰雹、OHP 强降水、TS 雷暴大风、TVS 龙卷。"
+            "只查冰雹传 [\"HI\"]，查多种就传多个代码。用户没指定类型时传空列表，表示查询全部。"
+        ),
     )
 
 
 def make_strong_convection_tool(service: StrongConvectionQueryService):
+    time_resolver = TimeRangeResolver()
+
     @registry.register()
     @tool(
         "query_strong_convection_data",
@@ -29,15 +60,31 @@ def make_strong_convection_tool(service: StrongConvectionQueryService):
   
     def query_strong_convection_data(
         sites: list[str],
-        start_time: str,
-        end_time: str,
+        range_type: str,
+        days: int | None = None,
+        weather_types: list[Literal["HI", "OHP", "TS", "TVS"]] | None = None,
     ) -> tuple[str, dict]:
-        """查询指定站点和时间范围内的强对流天气记录。"""
+        """按站点、天气类型和相对时间范围查询强对流天气记录。只查用户点名的类型，没点名则查全部。"""
+        sites = list(dict.fromkeys(site.strip() for site in sites if site.strip()))
+        if not sites:
+            return (
+                "查询失败：至少需要一个站点编号。",
+                {"status": "error", "error": "sites_required"},
+            )
+
+        time_range = time_resolver.resolve(range_type, days=days)
+        zone = ZoneInfo(time_range.timezone_name)
+        start_text = datetime.fromtimestamp(time_range.start_time, zone).strftime("%Y-%m-%d %H:%M:%S")
+        end_text = datetime.fromtimestamp(time_range.end_time, zone).strftime("%Y-%m-%d %H:%M:%S")
+        print(f"查询时间范围：{start_text} - {end_text}")
         result = service.query_strong_convection_data(
             sites=sites,
-            start_time=start_time,
-            end_time=end_time,
+            start_time=str(time_range.start_time),
+            end_time=str(time_range.end_time),
+            weather_types=list(weather_types) if weather_types else None,
         )
+
+        print(result)
 
         if result["status"] != "ok":
             return ("强对流天气查询失败。", result)

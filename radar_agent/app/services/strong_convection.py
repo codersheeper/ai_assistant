@@ -34,32 +34,51 @@ class StrongConvectionQueryService:
     def is_healthy(self) -> bool:
         return bool(self.client.ping())
 
-    def query_strong_convection_data(self, *, sites: list[str] | None = None,
-              start_time: str | None = None, end_time: str | None = None) -> dict[str, Any]:
+    def _selected_weather_types(self, weather_types: list[str] | None) -> list[dict[str, str]]:
+        """Use the requested type codes, or every type when none are given."""
+        if not weather_types:
+            return list(self.WEATHER_TYPES)
+        wanted = {code.strip().upper() for code in weather_types if code and code.strip()}
+        if not wanted:
+            return list(self.WEATHER_TYPES)
+        return [item for item in self.WEATHER_TYPES if item["type_code"] in wanted]
 
-        if sites is None or start_time is None or end_time is None:
-            return 
+    def query_strong_convection_data(self, *, sites: list[str] | None = None,
+              start_time: str | None = None, end_time: str | None = None,
+              weather_types: list[str] | None = None) -> dict[str, Any]:
         
+        if not sites:
+            raise ValueError("sites 不能为空；请先查询并传入至少一个雷达站点编号")
+        if start_time is None or end_time is None:
+            raise ValueError("start_time 和 end_time 都必须提供")
+
+        sites = list(dict.fromkeys(site.strip() for site in sites if site and site.strip()))
+        if not sites:
+            raise ValueError("sites 中必须至少包含一个有效的雷达站点编号")
+
+        selected = self._selected_weather_types(weather_types)
         site_results: list[dict[str, Any]] = []
 
-        for site in sites : 
+        for site in sites:
             weather_results: list[dict[str, Any]] = []
 
-            for weather_type in self.WEATHER_TYPES:
+            for weather_type in selected:
                 key = f"WPD::ProductInfo_{site}_66_COMP_NUAM_{weather_type['type_code']}"
                 rows = self.client.zrangebyscore(key, start_time, end_time, withscores=True)
-                records = [score for _, score in rows]
+                records = [int(float(score)) for _, score in rows]
 
                 if not records:
                     continue
 
+                shanghai = ZoneInfo("Asia/Shanghai")
                 weather_results.append(
                     {
                         "type_code": weather_type['type_code'],
                         "type_name": weather_type['type_name'],
                         "count": len(records),
-                        "start_time": datetime.fromtimestamp(float(records[0]), ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S"),
-                        "end_time": datetime.fromtimestamp(float(records[-1]), ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S"),
+                        "start_time": datetime.fromtimestamp(records[0], shanghai).strftime("%Y-%m-%d %H:%M:%S"),
+                        "end_time": datetime.fromtimestamp(records[-1], shanghai).strftime("%Y-%m-%d %H:%M:%S"),
+                        "timestamps": records,
                     }
                 )
 
@@ -79,6 +98,7 @@ class StrongConvectionQueryService:
                 "start_time": start_time,
                 "end_time": end_time,
                 "sites": sites,
+                "weather_types": [item["type_code"] for item in selected],
             },
             "sites": site_results,
         }
