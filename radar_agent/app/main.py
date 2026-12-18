@@ -10,7 +10,9 @@ from .memory.short_term import ShortTermMemory
 from .memory.knowledge.vector_store import LocalVectorStore
 from .memory.knowledge.service import KnowledgeService
 from .agent.assistant import RadarAssistant
+from .services.site import SiteQueryService
 from .services.strong_convection import StrongConvectionQueryService
+from .tools.builtin.site import make_site_tool
 from .tools.builtin.strong_convection import make_strong_convection_tool
 from .api import bind_assistant
 
@@ -19,6 +21,7 @@ def build_assistant() -> RadarAssistant:
     settings = get_settings(); settings.storage_dir.mkdir(parents=True, exist_ok=True)
     strong_convection_service = StrongConvectionQueryService(settings.redis)
     make_strong_convection_tool(strong_convection_service)
+    make_site_tool(SiteQueryService(settings.redis))
     registry.discover()
     vector = LocalVectorStore(build_embeddings(settings.llm), settings.storage_dir / "vector_db")
     knowledge = KnowledgeService(vector, settings.chunk_size, settings.chunk_overlap)

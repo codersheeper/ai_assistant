@@ -78,7 +78,6 @@ class StrongConvectionQueryService:
             "query": {
                 "start_time": start_time,
                 "end_time": end_time,
-                "timezone": "Asia/Shanghai",
                 "sites": sites,
             },
             "sites": site_results,

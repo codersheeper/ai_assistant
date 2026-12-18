@@ -12,10 +12,10 @@ class StrongConvectionArgs(BaseModel):
         description="要查询的雷达站点编号列表，例如 [\"Z9571\"]。用户未指定站点时传空列表。"
     )
     start_time: str = Field(
-        description="查询开始时间，Asia/Shanghai 秒级 Unix 时间戳，例如 1795425300"
+        description="查询开始时间，秒级 Unix 时间戳，例如 1795425300"
     )
     end_time: str = Field(
-        description="查询结束时间，Asia/Shanghai 秒级 Unix 时间戳，例如 1795428180"
+        description="查询结束时间，秒级 Unix 时间戳，例如 1795428180"
     )
 
 
@@ -23,15 +23,16 @@ def make_strong_convection_tool(service: StrongConvectionQueryService):
     @registry.register()
     @tool(
         "query_strong_convection_data",
-        description="查询指定站点和时间范围内的强对流天气记录。",
         args_schema=StrongConvectionArgs,
         response_format="content_and_artifact",
     )
+  
     def query_strong_convection_data(
         sites: list[str],
         start_time: str,
         end_time: str,
     ) -> tuple[str, dict]:
+        """查询指定站点和时间范围内的强对流天气记录。"""
         result = service.query_strong_convection_data(
             sites=sites,
             start_time=start_time,
