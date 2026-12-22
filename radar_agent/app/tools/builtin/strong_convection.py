@@ -24,20 +24,33 @@ class StrongConvectionArgs(BaseModel):
         "yesterday",
         "day_before_yesterday",
         "last_n_days",
-        "last_week",
-        "last_month",
+        "last_n_weeks",
+        "last_n_months",
         "last_year",
     ] = Field(
         description=(
-            "查询范围：今天、昨天、前天、最近N天、最近一周、最近一个月、最近一年。"
-            "最近三天传 last_n_days 并设置 days=3；最近三周设置 days=21。"
+            "查询范围：今天、昨天、前天、最近N天、最近N周、最近N个月、最近一年。"
+            "最近三天传 last_n_days 并设置 days=3；最近两周传 last_n_weeks 并设置 weeks=2；"
+            "最近一个月传 last_n_months 并设置 months=1。"
         )
     )
     days: int | None = Field(
         default=None,
         ge=1,
         le=365,
-        description="仅 range_type=last_n_days 时填写天数，例如最近三周传 21。",
+        description="仅 range_type=last_n_days 时填写天数，例如最近三天传 3。",
+    )
+    weeks: int | None = Field(
+        default=None,
+        ge=1,
+        le=52,
+        description="仅 range_type=last_n_weeks 时填写周数，例如最近两周传 2。",
+    )
+    months: int | None = Field(
+        default=None,
+        ge=1,
+        le=12,
+        description="仅 range_type=last_n_months 时填写月数，例如最近一个月传 1，最近两个月传 2。",
     )
     weather_types: list[Literal["HI", "OHP", "TS", "TVS"]] | None = Field(
         default=None,
@@ -62,6 +75,8 @@ def make_strong_convection_tool(service: StrongConvectionQueryService):
         sites: list[str],
         range_type: str,
         days: int | None = None,
+        weeks: int | None = None,
+        months: int | None = None,
         weather_types: list[Literal["HI", "OHP", "TS", "TVS"]] | None = None,
     ) -> tuple[str, dict]:
         """按站点、天气类型和相对时间范围查询强对流天气记录。只查用户点名的类型，没点名则查全部。"""
@@ -72,7 +87,7 @@ def make_strong_convection_tool(service: StrongConvectionQueryService):
                 {"status": "error", "error": "sites_required"},
             )
 
-        time_range = time_resolver.resolve(range_type, days=days)
+        time_range = time_resolver.resolve(range_type, days=days, weeks=weeks, months=months)
         zone = ZoneInfo(time_range.timezone_name)
         start_text = datetime.fromtimestamp(time_range.start_time, zone).strftime("%Y-%m-%d %H:%M:%S")
         end_text = datetime.fromtimestamp(time_range.end_time, zone).strftime("%Y-%m-%d %H:%M:%S")
