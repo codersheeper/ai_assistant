@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, time, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -34,6 +35,8 @@ def convert_time(
     count: int | None = None,
 ) -> dict[str, int]:
     """将时间描述转换为 Unix 秒。使用北京时间，最近 N 周按 7N 天、月按 30N 天、一年按 365 天计算。"""
+    print("调用工具: convert_time")
+    print("参数:", json.dumps({"range_type": range_type, "count": count}, ensure_ascii=False))
     now = datetime.now(SHANGHAI)
     if range_type in {"today", "yesterday", "day_before_yesterday"}:
         offset = {"today": 0, "yesterday": 1, "day_before_yesterday": 2}[range_type]

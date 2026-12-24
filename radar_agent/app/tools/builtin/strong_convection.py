@@ -1,5 +1,7 @@
 import json
+from datetime import datetime
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
@@ -41,7 +43,15 @@ def make_strong_convection_tool(service: StrongConvectionQueryService):
         end_time: int,
         weather_types: list[Literal["HI", "OHP", "TS", "TVS"]] | None = None,
     ) -> tuple[str, dict]:
-        """按站点、天气类型和Unix 秒时间范围查询强对流天气记录。只查用户点名的类型，没点名则查全部。"""
+        """按站点、天气类型和Unix 秒时间范围查询强对流天气记录。只查传入站号，未传入站号则查全部。"""
+        shanghai = ZoneInfo("Asia/Shanghai")
+        print("调用工具: query_strong_convection_data")
+        print("参数:", json.dumps({
+            "sites": sites,
+            "start_time": datetime.fromtimestamp(start_time, shanghai).strftime("%Y-%m-%d %H:%M:%S"),
+            "end_time": datetime.fromtimestamp(end_time, shanghai).strftime("%Y-%m-%d %H:%M:%S"),
+            "weather_types": weather_types,
+        }, ensure_ascii=False))
         result = service.query_strong_convection_data(
             sites=sites,
             start_time=str(start_time),
