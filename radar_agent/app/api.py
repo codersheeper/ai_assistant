@@ -1,7 +1,11 @@
 """Synchronous FastAPI routes for local use."""
 from pathlib import Path
+
+from ag_ui.core import RunAgentInput
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from pydantic import BaseModel
+from fastapi.responses import StreamingResponse
+
+from .agent.ag_ui import stream_events
 from .config import get_settings
 from .llm.factory import check_ollama
 
@@ -9,18 +13,25 @@ app = FastAPI(title="天气雷达助手")
 assistant = None
 
 
-class ChatRequest(BaseModel): text: str
-
-
 def bind_assistant(instance) -> None:
     global assistant
     assistant = instance
 
 
-@app.post("/api/chat")
-def chat(request: ChatRequest):
-    if assistant is None: raise HTTPException(503, "助手尚未初始化")
-    return assistant.chat(request.text).model_dump()
+@app.post("/api/copilotkit/agent/default/run")
+def run_agent(request: RunAgentInput):
+    if assistant is None:
+        raise HTTPException(503, "助手尚未初始化")
+    user_message = next(message for message in reversed(request.messages) if message.role == "user")
+    text = user_message.content if isinstance(user_message.content, str) else "".join(
+        part.text for part in user_message.content if part.type == "text"
+    )
+    result = assistant.chat(text)
+    return StreamingResponse(
+        stream_events(result, request.threadId, request.runId),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/api/knowledge/upload")
