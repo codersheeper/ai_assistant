@@ -11,7 +11,7 @@ class LLMSettings(BaseModel):
     temperature: float = 0.2  # 回答的随机性。0.0 最确定，1.0 最随机。
     timeout: float = 120  # 请求超时时间，单位秒。
     keep_alive: str | int = "5m"  # 保持连接时间，单位秒或字符串。
-    num_ctx: int = 8192  # 上下文长度，超过会被截断。
+    num_ctx: int = 32768  # 上下文长度，超过会被截断。
     thinking_enabled: bool = False  # 是否启用思考模式。
     provider: str = "ollama"  # EXTEND: add OpenAI-compatible provider selection.
 

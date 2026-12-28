@@ -15,8 +15,8 @@ class TimeArgs(BaseModel):
     range_type: Literal[
         "today", "yesterday", "day_before_yesterday",
         "last_days", "last_weeks", "last_months", "last_year",
-    ] = Field(description="时间描述对应的范围类型。最近N天/周/月分别使用 last_days/last_weeks/last_months。")
-    count: int | None = Field(default=None, ge=1, description="仅最近N天/周/月时填写 N。")
+    ] = Field(description="时间范围类型：today、yesterday、day_before_yesterday、last_days、last_weeks、last_months、last_year。")
+    count: int | None = Field(default=None, ge=1, description="仅最近 N 天、周、月时填写 N。")
 
     @model_validator(mode="after")
     def validate_range(self):
@@ -34,7 +34,7 @@ def convert_time(
     range_type: str,
     count: int | None = None,
 ) -> dict[str, int]:
-    """将时间描述转换为 Unix 秒。使用北京时间，最近 N 周按 7N 天、月按 30N 天、一年按 365 天计算。"""
+    """将今天、昨天、最近 N 天等时间描述转换为 Unix 秒起止时间。查询工具需要时间范围时调用。"""
     print("调用工具: convert_time")
     print("参数:", json.dumps({"range_type": range_type, "count": count}, ensure_ascii=False))
     now = datetime.now(SHANGHAI)

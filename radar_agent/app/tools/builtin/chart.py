@@ -6,57 +6,43 @@ from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 from ..registry import registry
-
-
-class ChartSeries(BaseModel):
-    name: str = Field(description="数据系列名称，例如强降水次数。")
-    data: list[int | float] = Field(min_length=1, description="与 categories 一一对应的数据。")
+from ..store import DataStore
 
 
 class ChartArgs(BaseModel):
+    data_ref: str = Field(description="视图工具返回的展示数据 data_ref。")
     title: str = Field(min_length=1, description="图表标题。")
-    chart_type: Literal["line", "bar", "pie"] = Field(description="图表类型。")
-    categories: list[str] = Field(min_length=1, description="分类或横轴标签。")
-    series: list[ChartSeries] = Field(min_length=1, description="数据系列。")
-    x_axis_name: str | None = Field(default=None, description="横轴名称，饼图不使用。")
-    y_axis_name: str | None = Field(default=None, description="纵轴名称，饼图不使用。")
-    unit: str | None = Field(default=None, description="数值单位，例如次、个。")
+    chart_type: Literal["line", "bar", "pie"] = Field(description="图表类型：line、bar 或 pie。")
 
 
-@registry.register()
-@tool("create_chart", args_schema=ChartArgs, response_format="content_and_artifact")
-def create_chart(
-    title: str,
-    chart_type: str,
-    categories: list[str],
-    series: list[ChartSeries],
-    x_axis_name: str | None = None,
-    y_axis_name: str | None = None,
-    unit: str | None = None,
-) -> tuple[str, dict]:
-    """根据已查询到的统计数据生成对话图表。只能使用已有工具结果中的数据，不得估算或编造。"""
-    print("调用工具: create_chart")
-    print("参数:", json.dumps({
-        "title": title,
-        "chart_type": chart_type,
-        "categories": categories,
-        "series": [item.model_dump() if hasattr(item, "model_dump") else item for item in series],
-        "x_axis_name": x_axis_name,
-        "y_axis_name": y_axis_name,
-        "unit": unit,
-    }, ensure_ascii=False))
-    if any(len(item.data) != len(categories) for item in series):
-        raise ValueError("每个数据系列的 data 长度必须与 categories 一致")
-        
-    chart = {
-        "type": "chart",
-        "chart_type": chart_type,
-        "title": title,
-        "categories": categories,
-        "series": [item.model_dump() for item in series],
-        "x_axis_name": x_axis_name,
-        "y_axis_name": y_axis_name,
-        "unit": unit,
-    }
-    
-    return (f"已生成图表：{title}", chart)
+def make_chart_tool(store: DataStore):
+    @registry.register()
+    @tool("create_chart", args_schema=ChartArgs, response_format="content_and_artifact")
+    def create_chart(data_ref: str, title: str, chart_type: str) -> tuple[str, dict | None]:
+        """根据展示数据生成折线图、柱状图或饼图。用户要求图表展示时调用。依赖视图工具返回的 data_ref，不负责查询和聚合。"""
+        print("调用工具: create_chart")
+        print("参数:", json.dumps({
+            "data_ref": data_ref,
+            "title": title,
+            "chart_type": chart_type,
+        }, ensure_ascii=False))
+        try:
+            item = store.get(data_ref)
+        except KeyError:
+            return ("找不到该 data_ref。", None)
+        if item["kind"] != "view":
+            return ("该 data_ref 不是展示数据，请先调用对应业务的视图工具。", None)
+        data = item["payload"]
+        chart = {
+            "type": "chart",
+            "chart_type": chart_type,
+            "title": title,
+            "categories": data["categories"],
+            "series": data["series"],
+            "x_axis_name": data["x_axis_name"],
+            "y_axis_name": data["y_axis_name"],
+            "unit": data["unit"],
+        }
+        return (f"已生成图表：{title}", chart)
+
+    return create_chart

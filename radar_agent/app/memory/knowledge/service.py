@@ -24,6 +24,8 @@ class KnowledgeService:
             log.info("knowledge_ingested", extra={"source": doc.metadata["file_name"], "chunks": len(chunks), "replaced": old is not None})
         return reports
     def search(self, query: str, top_k: int = 4) -> list[Chunk]:
-        found = self.vector_store.search(query, top_k); log.info("knowledge_searched", extra={"query": query, "count": len(found)}); return found
+        found = self.vector_store.search(query, top_k)
+        print("knowledge_searched", {"query": query, "count": len(found)})
+        return found
     def list_sources(self) -> list[dict]: return self.vector_store.list_sources()
     def delete_source(self, source_id: str) -> bool: return self.vector_store.delete_source(source_id)

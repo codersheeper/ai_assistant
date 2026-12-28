@@ -21,4 +21,4 @@ class SiteQueryService:
     def query_sites(self) -> list[str]:
         """返回雷达站点编号列表。"""
 
-        return ["Z9571"]
+        return ["Z9571","Z9572","Z9573"]

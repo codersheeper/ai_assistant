@@ -5,37 +5,34 @@ from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 from ..registry import registry
+from ..store import DataStore
 
 
 class TableArgs(BaseModel):
+    data_ref: str = Field(description="视图工具返回的展示数据 data_ref。")
     title: str = Field(min_length=1, description="表格标题。")
-    columns: list[str] = Field(min_length=1, description="表格列名。")
-    rows: list[list[str | int | float | bool | None]] = Field(
-        min_length=1,
-        description="表格数据行。每行的值按 columns 顺序排列，数量必须与列数相同。",
-    )
 
 
-@registry.register()
-@tool("create_table", args_schema=TableArgs, response_format="content_and_artifact")
-def create_table(
-    title: str,
-    columns: list[str],
-    rows: list[list[str | int | float | bool | None]],
-) -> tuple[str, dict]:
-    """根据已有工具结果生成对话表格。只能使用已有数据，不得估算或编造。"""
-    print("调用工具: create_table")
-    print("参数:", json.dumps({
-        "title": title,
-        "columns": columns,
-        "rows": rows,
-    }, ensure_ascii=False))
-    if any(len(row) != len(columns) for row in rows):
-        raise ValueError("每行的数据数量必须与 columns 一致")
-    table = {
-        "type": "table",
-        "title": title,
-        "columns": columns,
-        "rows": rows,
-    }
-    return (f"已生成表格：{title}", table)
+def make_table_tool(store: DataStore):
+    @registry.register()
+    @tool("create_table", args_schema=TableArgs, response_format="content_and_artifact")
+    def create_table(data_ref: str, title: str) -> tuple[str, dict | None]:
+        """根据展示数据生成表格。用户要求表格展示时调用。依赖视图工具返回的 data_ref，不负责查询和聚合。"""
+        print("调用工具: create_table")
+        print("参数:", json.dumps({"data_ref": data_ref, "title": title}, ensure_ascii=False))
+        try:
+            item = store.get(data_ref)
+        except KeyError:
+            return ("找不到该 data_ref。", None)
+        if item["kind"] != "view":
+            return ("该 data_ref 不是展示数据，请先调用对应业务的视图工具。", None)
+        data = item["payload"]
+        table = {
+            "type": "table",
+            "title": title,
+            "columns": data["columns"],
+            "rows": data["rows"],
+        }
+        return (f"已生成表格：{title}", table)
+
+    return create_table

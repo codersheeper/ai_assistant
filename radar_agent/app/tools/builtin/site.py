@@ -10,7 +10,7 @@ def make_site_tool(service: SiteQueryService):
     @registry.register()
     @tool("query_sites", response_format="content_and_artifact")
     def query_sites() -> tuple[str, dict]:
-        """查询可用的雷达站点编号。用户未指定站点，或询问有哪些雷达站时调用。"""
+        """查询可用雷达站点编号。用户询问有哪些站点，或后续查询缺少站点时调用。"""
         sites = service.query_sites()
         result = {"sites": sites}
         if not sites:

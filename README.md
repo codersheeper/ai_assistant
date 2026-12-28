@@ -30,7 +30,7 @@ python -m radar_agent.app.main
 
 可通过 `uvicorn radar_agent.app.api:app --host 127.0.0.1 --port 8000` 启动 API。配置都可用 `RADAR_` 环境变量覆盖；不启用 LangSmith 追踪，不主动连接外网。
 
-Ollama 的 `num_ctx` 显式默认为 8192。上下文太小时，模型可能静默丢掉工具定义或较早的历史；应依据本机模型与显存配置调整。
+Ollama 的 `num_ctx` 显式默认为 32768。上下文太小时，模型可能静默丢掉工具定义或较早的历史；应依据本机模型与显存配置调整。
 
 ## 扩展方式
 

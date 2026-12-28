@@ -1,63 +1,73 @@
-import json
 import unittest
 
 from pydantic import ValidationError
 
-from radar_agent.app.tools.builtin.chart import create_chart
+from radar_agent.app.tools.builtin.chart import make_chart_tool
+from radar_agent.app.tools.store import DataStore
 
 
-def invoke_chart(args: dict):
-    return create_chart.invoke({
-        "name": "create_chart",
-        "args": args,
-        "id": "chart-test",
-        "type": "tool_call",
-    })
+SAMPLE_CHART = {
+    "categories": ["冰雹", "雷暴大风"],
+    "series": [{"name": "次数", "data": [2, 1]}],
+    "x_axis_name": "天气类型",
+    "y_axis_name": "次数",
+    "unit": "次",
+}
 
 
 class CreateChartTests(unittest.TestCase):
-    def test_bar_chart_returns_specified_format(self):
-        result = invoke_chart({
-            "title": "冰雹次数",
-            "chart_type": "bar",
-            "categories": ["12-01", "12-02", "12-03"],
-            "series": [{"name": "冰雹", "data": [3, 5, 2]}],
-            "x_axis_name": "日期",
-            "y_axis_name": "次数",
-            "unit": "次",
+    def setUp(self):
+        self.store = DataStore()
+        self.data_ref = self.store.put({"kind": "view", "source": "strong_convection", "payload": SAMPLE_CHART})
+        self.create_chart = make_chart_tool(self.store)
+
+    def invoke_chart(self, args: dict):
+        return self.create_chart.invoke({
+            "name": "create_chart",
+            "args": args,
+            "id": "chart-test",
+            "type": "tool_call",
         })
 
-        print("content:", result.content)
-        print("artifact:", json.dumps(result.artifact, ensure_ascii=False, indent=2))
-
+    def test_chart_renders_view_data(self):
+        result = self.invoke_chart({
+            "data_ref": self.data_ref,
+            "title": "冰雹次数",
+            "chart_type": "bar",
+        })
         self.assertEqual(result.content, "已生成图表：冰雹次数")
         self.assertEqual(result.artifact, {
             "type": "chart",
             "chart_type": "bar",
             "title": "冰雹次数",
-            "categories": ["12-01", "12-02", "12-03"],
-            "series": [{"name": "冰雹", "data": [3, 5, 2]}],
-            "x_axis_name": "日期",
-            "y_axis_name": "次数",
-            "unit": "次",
+            **SAMPLE_CHART,
         })
 
-    def test_series_length_must_match_categories(self):
-        with self.assertRaises(ValueError):
-            invoke_chart({
-                "title": "冰雹次数",
-                "chart_type": "line",
-                "categories": ["12-01", "12-02"],
-                "series": [{"name": "冰雹", "data": [3]}],
-            })
+    def test_missing_data_ref(self):
+        result = self.invoke_chart({
+            "data_ref": "missing",
+            "title": "冰雹次数",
+            "chart_type": "bar",
+        })
+        self.assertEqual(result.content, "找不到该 data_ref。")
+        self.assertIsNone(result.artifact)
+
+    def test_query_data_ref_is_rejected(self):
+        query_ref = self.store.put({"kind": "query", "source": "strong_convection", "payload": {"sites": []}})
+        result = self.invoke_chart({
+            "data_ref": query_ref,
+            "title": "冰雹次数",
+            "chart_type": "bar",
+        })
+        self.assertEqual(result.content, "该 data_ref 不是展示数据，请先调用对应业务的视图工具。")
+        self.assertIsNone(result.artifact)
 
     def test_invalid_chart_type(self):
         with self.assertRaises(ValidationError):
-            invoke_chart({
+            self.invoke_chart({
+                "data_ref": self.data_ref,
                 "title": "冰雹次数",
                 "chart_type": "scatter",
-                "categories": ["12-01"],
-                "series": [{"name": "冰雹", "data": [3]}],
             })
 
 

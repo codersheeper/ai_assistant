@@ -26,7 +26,7 @@
 ### 2. LLM 层 llm/
 - 主用 `ChatOllama`，工厂函数 `build_llm(settings)`；同时提供 `build_embeddings(settings)`（OllamaEmbeddings）
 - 配置项：base_url（默认 http://127.0.0.1:11434）、chat 模型名、embedding 模型名、temperature（默认 0.2）、timeout、keep_alive
-- **上下文长度 num_ctx 必须作为显式配置项**（默认 8192），因为 Ollama 默认上下文较小，超出会被静默截断，导致工具定义和历史丢失；README 里写明这一点
+- **上下文长度 num_ctx 必须作为显式配置项**（默认 32768），因为 Ollama 默认上下文较小，超出会被静默截断，导致工具定义和历史丢失；README 里写明这一点
 - 预留"关闭思考模式"的配置项，参数写法以所装 langchain-ollama 版本文档为准
 - 预留切换为 ChatOpenAI（对接 OpenAI 兼容服务，如日后改用 vLLM）的开关，但本次不用实现细节
 - 启动自检：检查 Ollama 服务可达、所需的 chat 与 embedding 模型已存在；缺失时给出明确的中文提示（含需要在联网机器拉取并拷贝的模型名）
