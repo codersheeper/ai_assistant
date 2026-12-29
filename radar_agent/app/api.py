@@ -1,5 +1,6 @@
 """Synchronous FastAPI routes for local use."""
 import asyncio
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from ag_ui.core import RunAgentInput
@@ -8,11 +9,11 @@ from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 
 from .agent.ag_ui import stream_events
+from .agent.assistant import RadarAssistant
 from .config import get_settings
 from .llm.factory import check_llm
 
-app = FastAPI(title="天气雷达助手")
-assistant = None
+assistant: RadarAssistant | None = None
 active_runs: dict[str, tuple[str, asyncio.Task]] = {}
 
 
@@ -20,15 +21,18 @@ class StopRequest(BaseModel):
     runId: str | None = None
 
 
-@app.on_event("startup")
-def initialize_assistant() -> None:
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
     if assistant is None:
         from .main import build_assistant
-
         bind_assistant(build_assistant())
+    yield
 
 
-def bind_assistant(instance) -> None:
+app = FastAPI(title="天气雷达助手", lifespan=lifespan)
+
+
+def bind_assistant(instance: RadarAssistant) -> None:
     global assistant
     assistant = instance
 
@@ -51,9 +55,10 @@ async def run_agent(request: RunAgentInput):
     if assistant is None:
         raise HTTPException(503, "助手尚未初始化")
     user_message = next(message for message in reversed(request.messages) if message.role == "user")
-    text = user_message.content if isinstance(user_message.content, str) else "".join(
-        part.text for part in user_message.content if part.type == "text"
-    )
+    if isinstance(user_message.content, str):
+        text = user_message.content
+    else:
+        text = "".join(part.text for part in user_message.content if part.type == "text")
     task = asyncio.current_task()
     active_runs[request.thread_id] = (request.run_id, task)
     try:
@@ -78,31 +83,40 @@ async def stop_agent(thread_id: str, request: StopRequest | None = Body(None)) -
 
 @app.post("/api/knowledge/upload")
 def upload(file: UploadFile = File(...)):
-    if assistant is None: raise HTTPException(503, "助手尚未初始化")
+    if assistant is None:
+        raise HTTPException(503, "助手尚未初始化")
     suffix = Path(file.filename or "").suffix.lower()
-    if suffix not in assistant.file_input.ALLOWED: raise HTTPException(400, "不支持的文件类型")
+    if suffix not in assistant.file_input.ALLOWED:
+        raise HTTPException(400, "不支持的文件类型")
     settings = get_settings()
     dest = settings.storage_dir / "uploads" / Path(file.filename or "upload").name
     dest.parent.mkdir(parents=True, exist_ok=True)
     content = file.file.read(settings.upload_max_bytes + 1)
-    if len(content) > settings.upload_max_bytes: raise HTTPException(413, "文件超过大小上限")
+    if len(content) > settings.upload_max_bytes:
+        raise HTTPException(413, "文件超过大小上限")
     dest.write_bytes(content)
-    return [r.model_dump() for r in assistant.ingest_file(dest)]
+    return [report.model_dump() for report in assistant.ingest_file(dest)]
 
 
 @app.get("/api/knowledge/sources")
-def sources(): return assistant.knowledge.list_sources() if assistant else []
+def sources():
+    return assistant.knowledge.list_sources() if assistant else []
 
 
 @app.delete("/api/knowledge/sources/{source_id}")
-def delete_source(source_id: str): return {"deleted": assistant.knowledge.delete_source(source_id)} if assistant else {"deleted": False}
+def delete_source(source_id: str):
+    if assistant is None:
+        return {"deleted": False}
+    return {"deleted": assistant.knowledge.delete_source(source_id)}
 
 
 @app.post("/api/memory/clear")
 def clear_memory():
-    if assistant: assistant.memory.clear()
+    if assistant:
+        assistant.memory.clear()
     return {"ok": True}
 
 
 @app.get("/api/health")
-def health(): return check_llm(get_settings().llm)
+def health():
+    return check_llm(get_settings().llm)

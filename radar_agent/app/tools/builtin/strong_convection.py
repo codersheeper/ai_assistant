@@ -1,4 +1,5 @@
 import json
+import logging
 from datetime import datetime
 from typing import Literal
 
@@ -15,6 +16,7 @@ from ...services.strong_convection import (
 from ..registry import registry
 from ..store import DataKind, DataStore
 
+logger = logging.getLogger(__name__)
 SOURCE = "strong_convection"
 
 
@@ -64,8 +66,7 @@ def make_strong_convection_tool(service: StrongConvectionQueryService, store: Da
         weather_types: list[Literal["HI", "HR", "TS", "TVS"]] | None = None,
     ) -> tuple[str, dict]:
         """查询单个站点在指定时间范围内的强对流统计。适用于询问是否出现、次数、类型和起止时间。需要站点编号和 Unix 秒时间；多站点分别调用。返回摘要和 data_ref，不含发生时刻明细。"""
-        print("调用工具: query_strong_convection_data")
-        print("参数:", json.dumps({
+        logger.info("query_strong_convection_data %s", json.dumps({
             "site": site,
             "start_time": datetime.fromtimestamp(start_time, SHANGHAI).strftime("%Y-%m-%d %H:%M:%S"),
             "end_time": datetime.fromtimestamp(end_time, SHANGHAI).strftime("%Y-%m-%d %H:%M:%S"),
@@ -78,7 +79,7 @@ def make_strong_convection_tool(service: StrongConvectionQueryService, store: Da
             weather_types=weather_types,
         )
         summary = summarize_strong_convection(result)
-        print("查询结果:", summary)
+        logger.info("query_strong_convection_data result %s", json.dumps(summary, ensure_ascii=False))
 
         if not result["sites"]:
             return ("指定站点和时间范围内没有强对流天气记录。", result)
@@ -102,8 +103,7 @@ def make_strong_convection_tool(service: StrongConvectionQueryService, store: Da
         page_size: int = 20,
     ) -> tuple[str, dict | None]:
         """按查询结果 data_ref 分页返回强对流发生时刻。仅在用户要看具体时次时调用。依赖 query_strong_convection_data 返回的 data_ref。"""
-        print("调用工具: query_strong_convection_details")
-        print("参数:", json.dumps({
+        logger.info("query_strong_convection_details %s", json.dumps({
             "data_ref": data_ref,
             "site_code": site_code,
             "weather_type": weather_type,
@@ -138,8 +138,10 @@ def make_strong_convection_tool(service: StrongConvectionQueryService, store: Da
         group_by: str = "type",
     ) -> tuple[str, dict | None]:
         """将强对流查询结果聚合为表格和图表可用的展示数据。用户要求制表或制图时调用。依赖查询工具返回的 data_ref，并返回新的展示用 data_ref。"""
-        print("调用工具: prepare_strong_convection_view")
-        print("参数:", json.dumps({"data_ref": data_ref, "group_by": group_by}, ensure_ascii=False))
+        logger.info("prepare_strong_convection_view %s", json.dumps({
+            "data_ref": data_ref,
+            "group_by": group_by,
+        }, ensure_ascii=False))
         try:
             item = store.get(data_ref)
         except KeyError:

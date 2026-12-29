@@ -1,4 +1,5 @@
 import json
+import logging
 from datetime import date, datetime, time, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -8,6 +9,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from ..registry import registry
 
+logger = logging.getLogger(__name__)
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
 
@@ -50,8 +52,7 @@ def convert_time(
     end_date: date | None = None,
 ) -> dict[str, int]:
     """将今天、昨天、最近 N 天、指定日期区间转换为 Unix 秒起止时间。查询工具需要时间范围时调用。"""
-    print("调用工具: convert_time")
-    print("参数:", json.dumps({
+    logger.info("convert_time %s", json.dumps({
         "range_type": range_type,
         "count": count,
         "start_date": start_date,
@@ -68,8 +69,8 @@ def convert_time(
         start = datetime.combine(now.date() - timedelta(days=offset), time.min, SHANGHAI)
         end = start + timedelta(days=1) - timedelta(seconds=1)
     else:
-        days = {"last_days": 1, "last_weeks": 7, "last_months": 30, "last_year": 365}
+        unit_days = {"last_days": 1, "last_weeks": 7, "last_months": 30, "last_year": 365}[range_type]
         end = now
-        start = end - timedelta(days=days[range_type] * (count or 1))
+        start = end - timedelta(days=unit_days * (1 if count is None else count))
 
     return {"start_time": int(start.timestamp()), "end_time": int(end.timestamp())}

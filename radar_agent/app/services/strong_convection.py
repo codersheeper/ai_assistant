@@ -1,7 +1,7 @@
 """Redis-backed strong-convection query service."""
 from collections import defaultdict
 from datetime import datetime
-from typing import Any, Protocol
+from typing import Any
 from zoneinfo import ZoneInfo
 import redis
 from redis import Redis
@@ -10,15 +10,7 @@ from ..config import RedisSettings
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
 
-class StrongConvectionQuery(Protocol):
-    def query(self, *, site: str | None = None,
-              start_time: str | None = None, end_time: str | None = None) -> dict[str, Any]: ...
-            
-''' 
-强对流天气查询服务
-'''
 class StrongConvectionQueryService:
-
     WEATHER_TYPES = (
         {"type_code": "HI", "type_name": "冰雹"},
         {"type_code": "TS", "type_name": "雷暴大风"},
@@ -29,16 +21,16 @@ class StrongConvectionQueryService:
     def __init__(self, settings: RedisSettings, client: Redis | None = None) -> None:
         self.settings = settings
         self.client = client or redis.Redis(
-            host=settings.host, port=settings.port, db=settings.db,
-            username=settings.username, password=settings.password,
-            socket_timeout=settings.timeout, decode_responses=True,
+            host=settings.host,
+            port=settings.port,
+            db=settings.db,
+            username=settings.username,
+            password=settings.password,
+            socket_timeout=settings.timeout,
+            decode_responses=True,
         )
 
-    def is_healthy(self) -> bool:
-        return bool(self.client.ping())
-
     def _selected_weather_types(self, weather_types: list[str] | None) -> list[dict[str, str]]:
-        """Use the requested type codes, or every type when none are given."""
         if not weather_types:
             return list(self.WEATHER_TYPES)
         wanted = {code.strip().upper() for code in weather_types if code and code.strip()}
@@ -46,10 +38,14 @@ class StrongConvectionQueryService:
             return list(self.WEATHER_TYPES)
         return [item for item in self.WEATHER_TYPES if item["type_code"] in wanted]
 
-    def query_strong_convection_data(self, *, site: str | None = None,
-              start_time: str | None = None, end_time: str | None = None,
-              weather_types: list[str] | None = None) -> dict[str, Any]:
-        
+    def query_strong_convection_data(
+        self,
+        *,
+        site: str | None = None,
+        start_time: str | None = None,
+        end_time: str | None = None,
+        weather_types: list[str] | None = None,
+    ) -> dict[str, Any]:
         if not site or not site.strip():
             raise ValueError("site 不能为空；请先查询并传入一个雷达站点编号")
         if start_time is None or end_time is None:
@@ -63,31 +59,25 @@ class StrongConvectionQueryService:
             key = f"WPD::ProductInfo_{site}_66_COMP_NUAM_{weather_type['type_code']}"
             rows = self.client.zrangebyscore(key, start_time, end_time, withscores=True)
             records = [int(float(score)) for _, score in rows]
-
             if not records:
                 continue
-
-            weather_results.append(
-                {
-                    "type_code": weather_type['type_code'],
-                    "type_name": weather_type['type_name'],
-                    "count": len(records),
-                    "start_time": datetime.fromtimestamp(records[0], SHANGHAI).strftime("%Y-%m-%d %H:%M:%S"),
-                    "end_time": datetime.fromtimestamp(records[-1], SHANGHAI).strftime("%Y-%m-%d %H:%M:%S"),
-                    "timestamps": records,
-                }
-            )
+            weather_results.append({
+                "type_code": weather_type["type_code"],
+                "type_name": weather_type["type_name"],
+                "count": len(records),
+                "start_time": datetime.fromtimestamp(records[0], SHANGHAI).strftime("%Y-%m-%d %H:%M:%S"),
+                "end_time": datetime.fromtimestamp(records[-1], SHANGHAI).strftime("%Y-%m-%d %H:%M:%S"),
+                "timestamps": records,
+            })
 
         total_count = sum(item["count"] for item in weather_results)
         site_results = []
         if total_count:
-            site_results.append(
-                {
-                    "site_code": site,
-                    "total_count": total_count,
-                    "weather_types": weather_results,
-                }
-            )
+            site_results.append({
+                "site_code": site,
+                "total_count": total_count,
+                "weather_types": weather_results,
+            })
 
         return {
             "status": "ok",
@@ -145,39 +135,52 @@ def aggregate_strong_convection(result: dict[str, Any], group_by: str) -> dict[s
     records = list_strong_convection_records(result)
     type_names = list(dict.fromkeys(record["type_name"] for record in records))
     site_codes = list(dict.fromkeys(record["site_code"] for record in records))
-
     if group_by == "day":
-        days = sorted({record["time"][:10] for record in records})
-        counts = defaultdict(lambda: defaultdict(int))
-        for record in records:
-            counts[record["time"][:10]][record["type_name"]] += 1
-        return {
-            "columns": ["日期", *type_names],
-            "rows": [[day, *[counts[day][name] for name in type_names]] for day in days],
-            "categories": days,
-            "series": [{"name": name, "data": [counts[day][name] for day in days]} for name in type_names],
-            "x_axis_name": "日期",
-            "y_axis_name": "次数",
-            "unit": "次",
-        }
-
+        return aggregate_by_day(records, type_names)
     if group_by == "site":
-        counts = defaultdict(lambda: defaultdict(int))
-        for record in records:
-            counts[record["site_code"]][record["type_name"]] += 1
-        return {
-            "columns": ["站点", *type_names, "合计"],
-            "rows": [
-                [site, *[counts[site][name] for name in type_names], sum(counts[site].values())]
-                for site in site_codes
-            ],
-            "categories": site_codes,
-            "series": [{"name": name, "data": [counts[site][name] for site in site_codes]} for name in type_names],
-            "x_axis_name": "站点",
-            "y_axis_name": "次数",
-            "unit": "次",
-        }
+        return aggregate_by_site(records, type_names, site_codes)
+    return aggregate_by_type(result, type_names)
 
+
+def aggregate_by_day(records: list[dict[str, str]], type_names: list[str]) -> dict[str, Any]:
+    days = sorted({record["time"][:10] for record in records})
+    counts = defaultdict(lambda: defaultdict(int))
+    for record in records:
+        counts[record["time"][:10]][record["type_name"]] += 1
+    return {
+        "columns": ["日期", *type_names],
+        "rows": [[day, *[counts[day][name] for name in type_names]] for day in days],
+        "categories": days,
+        "series": [{"name": name, "data": [counts[day][name] for day in days]} for name in type_names],
+        "x_axis_name": "日期",
+        "y_axis_name": "次数",
+        "unit": "次",
+    }
+
+
+def aggregate_by_site(
+    records: list[dict[str, str]],
+    type_names: list[str],
+    site_codes: list[str],
+) -> dict[str, Any]:
+    counts = defaultdict(lambda: defaultdict(int))
+    for record in records:
+        counts[record["site_code"]][record["type_name"]] += 1
+    return {
+        "columns": ["站点", *type_names, "合计"],
+        "rows": [
+            [site, *[counts[site][name] for name in type_names], sum(counts[site].values())]
+            for site in site_codes
+        ],
+        "categories": site_codes,
+        "series": [{"name": name, "data": [counts[site][name] for site in site_codes]} for name in type_names],
+        "x_axis_name": "站点",
+        "y_axis_name": "次数",
+        "unit": "次",
+    }
+
+
+def aggregate_by_type(result: dict[str, Any], type_names: list[str]) -> dict[str, Any]:
     type_counts = defaultdict(int)
     for site in result["sites"]:
         for item in site["weather_types"]:

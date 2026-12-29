@@ -63,7 +63,7 @@ class MemoryTraceTests(unittest.IsolatedAsyncioTestCase):
             seen=[],
         )
         registry = ToolRegistry()
-        registry._tools["lookup_weather"] = lookup_weather
+        registry.add(lookup_weather)
         assistant = RadarAssistant(
             ReActPlanner(model, max_iterations=6),
             registry,

@@ -1,11 +1,14 @@
 """Table data tool for conversation artifacts."""
 import json
+import logging
 
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 from ..registry import registry
 from ..store import DataKind, DataStore
+
+logger = logging.getLogger(__name__)
 
 
 class TableArgs(BaseModel):
@@ -18,8 +21,7 @@ def make_table_tool(store: DataStore):
     @tool("create_table", args_schema=TableArgs, response_format="content_and_artifact")
     def create_table(data_ref: str, title: str) -> tuple[str, dict | None]:
         """根据展示数据生成表格。用户要求表格展示时调用。依赖视图工具返回的 data_ref，不负责查询和聚合。"""
-        print("调用工具: create_table")
-        print("参数:", json.dumps({"data_ref": data_ref, "title": title}, ensure_ascii=False))
+        logger.info("create_table %s", json.dumps({"data_ref": data_ref, "title": title}, ensure_ascii=False))
         try:
             item = store.get(data_ref)
         except KeyError:

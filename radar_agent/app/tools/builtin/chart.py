@@ -1,5 +1,6 @@
 """Chart data tool for conversation artifacts."""
 import json
+import logging
 from typing import Literal
 
 from langchain_core.tools import tool
@@ -7,6 +8,8 @@ from pydantic import BaseModel, Field
 
 from ..registry import registry
 from ..store import DataKind, DataStore
+
+logger = logging.getLogger(__name__)
 
 
 class ChartArgs(BaseModel):
@@ -20,8 +23,7 @@ def make_chart_tool(store: DataStore):
     @tool("create_chart", args_schema=ChartArgs, response_format="content_and_artifact")
     def create_chart(data_ref: str, title: str, chart_type: str) -> tuple[str, dict | None]:
         """根据展示数据生成折线图、柱状图或饼图。用户要求图表展示时调用。依赖视图工具返回的 data_ref，不负责查询和聚合。"""
-        print("调用工具: create_chart")
-        print("参数:", json.dumps({
+        logger.info("create_chart %s", json.dumps({
             "data_ref": data_ref,
             "title": title,
             "chart_type": chart_type,

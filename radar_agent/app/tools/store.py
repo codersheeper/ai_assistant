@@ -4,20 +4,23 @@ from enum import StrEnum
 from time import time
 from uuid import uuid4
 
-"""数据类型枚举"""
+
 class DataKind(StrEnum):
-    QUERY = "query" # 查询结果
-    VIEW = "view" # 视图结果
+    QUERY = "query"
+    VIEW = "view"
 
 
 class DataStore:
     def __init__(self, max_items: int = 100, ttl_seconds: int = 3600) -> None:
-        self.max_items, self.ttl_seconds = max_items, ttl_seconds
+        self.max_items = max_items
+        self.ttl_seconds = ttl_seconds
         self._items: OrderedDict[str, tuple[float, dict]] = OrderedDict()
 
     def put(self, value: dict) -> str:
-        ref = uuid4().hex; self._items[ref] = (time(), value)
-        while len(self._items) > self.max_items: self._items.popitem(last=False)
+        ref = uuid4().hex
+        self._items[ref] = (time(), value)
+        while len(self._items) > self.max_items:
+            self._items.popitem(last=False)
         return ref
 
     def get(self, ref: str) -> dict:

@@ -1,5 +1,8 @@
 """Safe file dispatch and parser registry."""
-import csv, hashlib, json, re
+import csv
+import hashlib
+import json
+import re
 from pathlib import Path
 from typing import Callable
 from docx import Document
@@ -16,9 +19,11 @@ class FileInput:
         self.max_bytes = max_bytes
         self.parsers: dict[str, Parser] = {}
         for ext in (".txt", ".md"):
-            self.register(ext, self._plain)
-        self.register(".pdf", self._pdf); self.register(".docx", self._docx)
-        self.register(".csv", self._csv); self.register(".json", self._json)
+            self.register(ext, self.parse_plain_text)
+        self.register(".pdf", self.parse_pdf)
+        self.register(".docx", self.parse_docx)
+        self.register(".csv", self.parse_csv)
+        self.register(".json", self.parse_json)
 
     def register(self, extension: str, parser: Parser) -> None:
         self.parsers[extension.lower()] = parser
@@ -35,18 +40,30 @@ class FileInput:
         text, details = self.parsers[ext](path)
         if ext == ".pdf" and not text.strip():
             raise ValueError("PDF 未提取到文本；扫描件 OCR 暂不支持")
-        return ParsedDocument(text=text, metadata={"file_name": safe_name, "file_hash": hashlib.sha256(raw).hexdigest(), **details})
+        return ParsedDocument(
+            text=text,
+            metadata={"file_name": safe_name, "file_hash": hashlib.sha256(raw).hexdigest(), **details},
+        )
 
     @staticmethod
-    def _plain(path: Path) -> tuple[str, dict]: return path.read_text(encoding="utf-8-sig"), {}
+    def parse_plain_text(path: Path) -> tuple[str, dict]:
+        return path.read_text(encoding="utf-8-sig"), {}
+
     @staticmethod
-    def _pdf(path: Path) -> tuple[str, dict]:
+    def parse_pdf(path: Path) -> tuple[str, dict]:
         pages = PdfReader(str(path)).pages
-        return "\n".join((p.extract_text() or "") for p in pages), {"pages": len(pages)}
+        return "\n".join((page.extract_text() or "") for page in pages), {"pages": len(pages)}
+
     @staticmethod
-    def _docx(path: Path) -> tuple[str, dict]: return "\n".join(p.text for p in Document(path).paragraphs), {}
+    def parse_docx(path: Path) -> tuple[str, dict]:
+        return "\n".join(paragraph.text for paragraph in Document(path).paragraphs), {}
+
     @staticmethod
-    def _csv(path: Path) -> tuple[str, dict]:
-        with path.open(encoding="utf-8-sig", newline="") as f: return "\n".join(",".join(r) for r in csv.reader(f)), {}
+    def parse_csv(path: Path) -> tuple[str, dict]:
+        with path.open(encoding="utf-8-sig", newline="") as file:
+            return "\n".join(",".join(row) for row in csv.reader(file)), {}
+
     @staticmethod
-    def _json(path: Path) -> tuple[str, dict]: return json.dumps(json.loads(path.read_text(encoding="utf-8-sig")), ensure_ascii=False, indent=2), {}
+    def parse_json(path: Path) -> tuple[str, dict]:
+        payload = json.loads(path.read_text(encoding="utf-8-sig"))
+        return json.dumps(payload, ensure_ascii=False, indent=2), {}

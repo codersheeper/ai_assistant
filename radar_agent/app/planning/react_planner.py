@@ -11,12 +11,10 @@ from langchain_core.callbacks import BaseCallbackHandler
 from .prompts import system_prompt
 from ..agent.schemas import AgentResult
 
-log = logging.getLogger(__name__)
+logger = logging.getLogger(__name__)
 
 
 class _ExecutionTraceHandler(BaseCallbackHandler):
-    """Write tool execution events to the local trace log."""
-
     def __init__(self, request_id: str) -> None:
         self.request_id = request_id
         self.started_at: dict[str, float] = {}
@@ -26,7 +24,7 @@ class _ExecutionTraceHandler(BaseCallbackHandler):
         run_key = str(run_id)
         self.started_at[run_key] = perf_counter()
         self.tool_names[run_key] = serialized.get("name", "unknown")
-        log.info("tool_started %s", json.dumps({
+        logger.info("tool_started %s", json.dumps({
             "request_id": self.request_id,
             "tool": serialized.get("name", "unknown"),
             "input": input_str,
@@ -35,7 +33,7 @@ class _ExecutionTraceHandler(BaseCallbackHandler):
     def on_tool_end(self, output: Any, *, run_id, **kwargs: Any) -> None:
         run_key = str(run_id)
         started_at = self.started_at.pop(run_key, None)
-        log.info("tool_finished %s", json.dumps({
+        logger.info("tool_finished %s", json.dumps({
             "request_id": self.request_id,
             "tool": self.tool_names.pop(run_key, "unknown"),
             "result_summary": str(getattr(output, "content", output))[:1000],
@@ -46,7 +44,7 @@ class _ExecutionTraceHandler(BaseCallbackHandler):
     def on_tool_error(self, error: BaseException, *, run_id, **kwargs: Any) -> None:
         run_key = str(run_id)
         started_at = self.started_at.pop(run_key, None)
-        log.error("tool_failed %s", json.dumps({
+        logger.error("tool_failed %s", json.dumps({
             "request_id": self.request_id,
             "tool": self.tool_names.pop(run_key, "unknown"),
             "duration_ms": round((perf_counter() - started_at) * 1000) if started_at else None,
@@ -56,14 +54,16 @@ class _ExecutionTraceHandler(BaseCallbackHandler):
 
 class ReActPlanner:
     def __init__(self, model: Any, max_iterations: int = 10) -> None:
-        self.model, self.max_iterations = model, max_iterations
+        self.model = model
+        self.max_iterations = max_iterations
 
     async def run(self, messages: Sequence[Any], tools: list[Any]) -> AgentResult:
         agent = create_agent(model=self.model, tools=tools, system_prompt=system_prompt())
         request_id = uuid4().hex
-        question = str(messages[-1].content if hasattr(messages[-1], "content") else messages[-1].get("content", ""))
+        last_message = messages[-1]
+        question = last_message["content"] if isinstance(last_message, dict) else last_message.content
         trace = _ExecutionTraceHandler(request_id)
-        log.info("agent_request %s", json.dumps({
+        logger.info("agent_request %s", json.dumps({
             "request_id": request_id,
             "question": question,
         }, ensure_ascii=False))
@@ -77,7 +77,7 @@ class ReActPlanner:
             )
         except Exception as exc:
             text = f"执行遇到问题，请简化问题后重试。（{exc}）"
-            log.exception("agent_failed %s", json.dumps({
+            logger.exception("agent_failed %s", json.dumps({
                 "request_id": request_id,
                 "error_type": type(exc).__name__,
             }, ensure_ascii=False))
@@ -90,21 +90,27 @@ class ReActPlanner:
             for message in reversed(all_messages)
             if message.type == "ai" and isinstance(message.content, str) and not message.tool_calls
         )
-        log.info("agent_response %s", json.dumps({
+        logger.info("agent_response %s", json.dumps({
             "request_id": request_id,
             "answer": answer,
         }, ensure_ascii=False))
+        tool_calls = [
+            {"type": "tool_call", "tool": call["name"], "args": call["args"]}
+            for message in turn_messages if message.type == "ai"
+            for call in message.tool_calls
+        ]
+        tool_results = [
+            {"type": "tool_result", "tool": message.name, "content": str(message.content)[:1000]}
+            for message in turn_messages if message.type == "tool"
+        ]
         return AgentResult(
             text=answer,
-            artifacts=[message.artifact for message in turn_messages if message.type == "tool" and message.artifact is not None],
-            steps=[
-                {"type": "tool_call", "tool": call["name"], "args": call["args"]}
-                for message in turn_messages if message.type == "ai"
-                for call in message.tool_calls
-            ] + [
-                {"type": "tool_result", "tool": message.name, "content": str(message.content)[:1000]}
-                for message in turn_messages if message.type == "tool"
+            artifacts=[
+                message.artifact
+                for message in turn_messages
+                if message.type == "tool" and message.artifact is not None
             ],
+            steps=tool_calls + tool_results,
             messages=[
                 {key: value for key, value in message.model_dump(mode="json").items() if key != "artifact"}
                 for message in turn_messages
