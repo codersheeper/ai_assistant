@@ -1,4 +1,5 @@
 """Native tool-calling ReAct planner."""
+import asyncio
 import json
 import logging
 from time import perf_counter
@@ -57,7 +58,12 @@ class ReActPlanner:
         self.model = model
         self.max_iterations = max_iterations
 
-    async def run(self, messages: Sequence[Any], tools: list[Any]) -> AgentResult:
+    async def run(
+        self,
+        messages: Sequence[Any],
+        tools: list[Any],
+        cancel_event: asyncio.Event | None = None,
+    ) -> AgentResult:
         agent = create_agent(model=self.model, tools=tools, system_prompt=system_prompt())
         request_id = uuid4().hex
         last_message = messages[-1]
@@ -67,20 +73,50 @@ class ReActPlanner:
             "request_id": request_id,
             "question": question,
         }, ensure_ascii=False))
+        state: dict[str, Any] | None = None
+        cancelled = False
+        stream = agent.astream(
+            {"messages": list(messages)},
+            config={
+                "recursion_limit": self.max_iterations * 2 + 1,
+                "callbacks": [trace],
+            },
+            stream_mode="values",
+        )
         try:
-            state = await agent.ainvoke(
-                {"messages": list(messages)},
-                config={
-                    "recursion_limit": self.max_iterations * 2 + 1,
-                    "callbacks": [trace],
-                },
-            )
+            while True:
+                step_task = asyncio.create_task(stream.__anext__())
+                cancel_task = asyncio.create_task(cancel_event.wait()) if cancel_event is not None else None
+                waiting = {step_task} if cancel_task is None else {step_task, cancel_task}
+                done, pending = await asyncio.wait(waiting, return_when=asyncio.FIRST_COMPLETED)
+                for task in pending:
+                    task.cancel()
+                    try:
+                        await task
+                    except asyncio.CancelledError:
+                        pass
+                if cancel_task is not None and cancel_task in done and step_task not in done:
+                    cancelled = True
+                    break
+                try:
+                    state = step_task.result()
+                except StopAsyncIteration:
+                    break
         except Exception as exc:
             text = f"执行遇到问题，请简化问题后重试。（{exc}）"
             logger.exception("agent_failed %s", json.dumps({
                 "request_id": request_id,
                 "error_type": type(exc).__name__,
             }, ensure_ascii=False))
+            return AgentResult(text=text, messages=[messages[-1], {"role": "assistant", "content": text}])
+        finally:
+            await stream.aclose()
+
+        if cancelled:
+            logger.info("agent_cancelled %s", json.dumps({"request_id": request_id}, ensure_ascii=False))
+            return AgentResult(text="", cancelled=True)
+        if state is None:
+            text = "执行遇到问题，请简化问题后重试。"
             return AgentResult(text=text, messages=[messages[-1], {"role": "assistant", "content": text}])
 
         all_messages = state["messages"]

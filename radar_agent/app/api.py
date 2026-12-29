@@ -14,7 +14,7 @@ from .config import get_settings
 from .llm.factory import check_llm
 
 assistant: RadarAssistant | None = None
-active_runs: dict[str, tuple[str, asyncio.Task]] = {}
+active_runs: dict[str, tuple[str, asyncio.Event]] = {}
 
 
 class StopRequest(BaseModel):
@@ -59,15 +59,28 @@ async def run_agent(request: RunAgentInput):
         text = user_message.content
     else:
         text = "".join(part.text for part in user_message.content if part.type == "text")
-    task = asyncio.current_task()
-    active_runs[request.thread_id] = (request.run_id, task)
-    try:
-        result = await assistant.chat(text)
-    finally:
-        if active_runs.get(request.thread_id, (None, None))[1] is task:
-            active_runs.pop(request.thread_id)
+
+    cancel_event = asyncio.Event()
+    active_runs[request.thread_id] = (request.run_id, cancel_event)
+
+    async def events():
+        try:
+            async for chunk in stream_events(
+                assistant,
+                text,
+                request.thread_id,
+                request.run_id,
+                cancel_event,
+            ):
+                yield chunk
+        finally:
+            cancel_event.set()
+            active = active_runs.get(request.thread_id)
+            if active is not None and active[0] == request.run_id:
+                active_runs.pop(request.thread_id, None)
+
     return StreamingResponse(
-        stream_events(result, request.thread_id, request.run_id),
+        events(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
@@ -77,7 +90,7 @@ async def run_agent(request: RunAgentInput):
 async def stop_agent(thread_id: str, request: StopRequest | None = Body(None)) -> Response:
     run = active_runs.get(thread_id)
     if run and (request is None or request.runId is None or request.runId == run[0]):
-        run[1].cancel()
+        run[1].set()
     return Response(status_code=204)
 
 
