@@ -1,6 +1,7 @@
 """CLI entrypoint and local service composition."""
 from pathlib import Path
 import asyncio
+from logging.config import dictConfig
 from .config import get_settings
 from .llm.factory import build_llm, build_embeddings, check_llm
 from .planning.react_planner import ReActPlanner
@@ -21,6 +22,20 @@ from .api import bind_assistant
 
 def build_assistant() -> RadarAssistant:
     settings = get_settings(); settings.storage_dir.mkdir(parents=True, exist_ok=True)
+    log_dir = settings.storage_dir / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    dictConfig({
+        "version": 1,
+        "disable_existing_loggers": False,
+        "formatters": {"default": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
+        "handlers": {"agent_file": {
+            "class": "logging.FileHandler",
+            "filename": str((log_dir / "agent.log").resolve()),
+            "encoding": "utf-8",
+            "formatter": "default",
+        }},
+        "loggers": {"radar_agent": {"handlers": ["agent_file"], "level": "INFO", "propagate": False}},
+    })
     store = DataStore()
     strong_convection_service = StrongConvectionQueryService(settings.redis)
     make_strong_convection_tool(strong_convection_service, store)
