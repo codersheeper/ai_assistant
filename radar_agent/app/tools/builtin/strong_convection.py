@@ -13,7 +13,7 @@ from ...services.strong_convection import (
     summarize_strong_convection,
 )
 from ..registry import registry
-from ..store import DataStore
+from ..store import DataKind, DataStore
 
 SOURCE = "strong_convection"
 
@@ -83,9 +83,9 @@ def make_strong_convection_tool(service: StrongConvectionQueryService, store: Da
         if not result["sites"]:
             return ("指定站点和时间范围内没有强对流天气记录。", result)
 
-        data_ref = store.put({"kind": "query", "source": SOURCE, "payload": result})
+        data_ref = store.put({"kind": DataKind.QUERY, "source": SOURCE, "payload": result})
         summary["data_ref"] = data_ref
-        summary["kind"] = "query"
+        summary["kind"] = DataKind.QUERY
         return (json.dumps(summary, ensure_ascii=False), {**result, "data_ref": data_ref})
 
     @registry.register()
@@ -114,7 +114,7 @@ def make_strong_convection_tool(service: StrongConvectionQueryService, store: Da
             item = store.get(data_ref)
         except KeyError:
             return ("找不到该 data_ref。", None)
-        if item["kind"] != "query" or item["source"] != SOURCE:
+        if item["kind"] != DataKind.QUERY or item["source"] != SOURCE:
             return ("该 data_ref 不是强对流查询结果。", None)
         records = list_strong_convection_records(item["payload"], site_code, weather_type)
         start = (page - 1) * page_size
@@ -144,13 +144,13 @@ def make_strong_convection_tool(service: StrongConvectionQueryService, store: Da
             item = store.get(data_ref)
         except KeyError:
             return ("找不到该 data_ref。", None)
-        if item["kind"] != "query" or item["source"] != SOURCE:
+        if item["kind"] != DataKind.QUERY or item["source"] != SOURCE:
             return ("该 data_ref 不是强对流查询结果。", None)
         view = aggregate_strong_convection(item["payload"], group_by)
-        view_ref = store.put({"kind": "view", "source": SOURCE, "payload": view})
+        view_ref = store.put({"kind": DataKind.VIEW, "source": SOURCE, "payload": view})
         summary = {
             "data_ref": view_ref,
-            "kind": "view",
+            "kind": DataKind.VIEW,
             "group_by": group_by,
             "columns": view["columns"],
             "row_count": len(view["rows"]),

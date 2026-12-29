@@ -1,7 +1,13 @@
 """Bounded in-memory artifact storage."""
 from collections import OrderedDict
+from enum import StrEnum
 from time import time
 from uuid import uuid4
+
+"""数据类型枚举"""
+class DataKind(StrEnum):
+    QUERY = "query" # 查询结果
+    VIEW = "view" # 视图结果
 
 
 class DataStore:

@@ -3,7 +3,7 @@ import unittest
 from pydantic import ValidationError
 
 from radar_agent.app.tools.builtin.chart import make_chart_tool
-from radar_agent.app.tools.store import DataStore
+from radar_agent.app.tools.store import DataKind, DataStore
 
 
 SAMPLE_CHART = {
@@ -18,7 +18,7 @@ SAMPLE_CHART = {
 class CreateChartTests(unittest.TestCase):
     def setUp(self):
         self.store = DataStore()
-        self.data_ref = self.store.put({"kind": "view", "source": "strong_convection", "payload": SAMPLE_CHART})
+        self.data_ref = self.store.put({"kind": DataKind.VIEW, "source": "strong_convection", "payload": SAMPLE_CHART})
         self.create_chart = make_chart_tool(self.store)
 
     def invoke_chart(self, args: dict):
@@ -53,7 +53,7 @@ class CreateChartTests(unittest.TestCase):
         self.assertIsNone(result.artifact)
 
     def test_query_data_ref_is_rejected(self):
-        query_ref = self.store.put({"kind": "query", "source": "strong_convection", "payload": {"sites": []}})
+        query_ref = self.store.put({"kind": DataKind.QUERY, "source": "strong_convection", "payload": {"sites": []}})
         result = self.invoke_chart({
             "data_ref": query_ref,
             "title": "冰雹次数",

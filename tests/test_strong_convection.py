@@ -2,7 +2,7 @@ import json
 import unittest
 
 from radar_agent.app.tools.builtin.strong_convection import make_strong_convection_tool
-from radar_agent.app.tools.store import DataStore
+from radar_agent.app.tools.store import DataKind, DataStore
 
 
 SAMPLE_RESULT = {
@@ -45,7 +45,7 @@ class StrongConvectionToolTests(unittest.TestCase):
             FakeStrongConvectionService(), self.store
         )
         self.query_ref = self.store.put({
-            "kind": "query",
+            "kind": DataKind.QUERY,
             "source": "strong_convection",
             "payload": SAMPLE_RESULT,
         })
@@ -59,9 +59,9 @@ class StrongConvectionToolTests(unittest.TestCase):
         })
         summary = json.loads(result.content)
         stored = self.store.get(summary["data_ref"])
-        self.assertEqual(summary["kind"], "query")
+        self.assertEqual(summary["kind"], DataKind.QUERY)
         self.assertNotIn("timestamps", result.content)
-        self.assertEqual(stored["kind"], "query")
+        self.assertEqual(stored["kind"], DataKind.QUERY)
         self.assertEqual(stored["payload"]["sites"][0]["weather_types"][0]["timestamps"], [1796083200, 1796173200])
         self.assertEqual(result.artifact["data_ref"], summary["data_ref"])
 
@@ -87,8 +87,8 @@ class StrongConvectionToolTests(unittest.TestCase):
         summary = json.loads(result.content)
         stored = self.store.get(summary["data_ref"])
         view = stored["payload"]
-        self.assertEqual(summary["kind"], "view")
-        self.assertEqual(stored["kind"], "view")
+        self.assertEqual(summary["kind"], DataKind.VIEW)
+        self.assertEqual(stored["kind"], DataKind.VIEW)
         self.assertEqual(view["columns"], ["日期", "冰雹", "雷暴大风"])
         self.assertEqual(view["rows"], [["2026-12-01", 1, 1], ["2026-12-02", 1, 0]])
         self.assertEqual(view["categories"], ["2026-12-01", "2026-12-02"])
@@ -98,7 +98,7 @@ class StrongConvectionToolTests(unittest.TestCase):
         ])
 
     def test_view_rejects_non_query_ref(self):
-        view_ref = self.store.put({"kind": "view", "source": "strong_convection", "payload": {"columns": [], "rows": []}})
+        view_ref = self.store.put({"kind": DataKind.VIEW, "source": "strong_convection", "payload": {"columns": [], "rows": []}})
         result = self.view_tool.invoke({
             "name": "prepare_strong_convection_view",
             "args": {"data_ref": view_ref, "group_by": "day"},

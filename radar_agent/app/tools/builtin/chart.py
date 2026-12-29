@@ -6,7 +6,7 @@ from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 from ..registry import registry
-from ..store import DataStore
+from ..store import DataKind, DataStore
 
 
 class ChartArgs(BaseModel):
@@ -30,7 +30,7 @@ def make_chart_tool(store: DataStore):
             item = store.get(data_ref)
         except KeyError:
             return ("找不到该 data_ref。", None)
-        if item["kind"] != "view":
+        if item["kind"] != DataKind.VIEW:
             return ("该 data_ref 不是展示数据，请先调用对应业务的视图工具。", None)
         data = item["payload"]
         chart = {

@@ -3,7 +3,7 @@ import unittest
 from pydantic import ValidationError
 
 from radar_agent.app.tools.builtin.table import make_table_tool
-from radar_agent.app.tools.store import DataStore
+from radar_agent.app.tools.store import DataKind, DataStore
 
 
 SAMPLE_TABLE = {
@@ -15,7 +15,7 @@ SAMPLE_TABLE = {
 class CreateTableTests(unittest.TestCase):
     def setUp(self):
         self.store = DataStore()
-        self.data_ref = self.store.put({"kind": "view", "source": "strong_convection", "payload": SAMPLE_TABLE})
+        self.data_ref = self.store.put({"kind": DataKind.VIEW, "source": "strong_convection", "payload": SAMPLE_TABLE})
         self.create_table = make_table_tool(self.store)
 
     def invoke_table(self, args: dict):
@@ -45,7 +45,7 @@ class CreateTableTests(unittest.TestCase):
         self.assertIsNone(result.artifact)
 
     def test_query_data_ref_is_rejected(self):
-        query_ref = self.store.put({"kind": "query", "source": "strong_convection", "payload": {"sites": []}})
+        query_ref = self.store.put({"kind": DataKind.QUERY, "source": "strong_convection", "payload": {"sites": []}})
         result = self.invoke_table({"data_ref": query_ref, "title": "冰雹记录"})
         self.assertEqual(result.content, "该 data_ref 不是展示数据，请先调用对应业务的视图工具。")
         self.assertIsNone(result.artifact)
