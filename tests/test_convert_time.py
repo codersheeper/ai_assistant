@@ -2,7 +2,7 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from radar_agent.app.config import LLMSettings
+from radar_agent.app.config import get_settings
 from radar_agent.app.llm.factory import build_llm
 from radar_agent.app.tools.builtin.convert_time import convert_time
 
@@ -11,6 +11,7 @@ SYSTEM_PROMPT = """你只负责从用户的话里提取时间范围，并调用 
 今天、昨天、前天分别使用 today、yesterday、day_before_yesterday。
 最近N天、最近N周、最近N月分别使用 last_days、last_weeks、last_months，并填写 count。
 最近一年使用 last_year。
+指定某一天或日期区间使用 date，并填写 start_date，区间再填写 end_date，格式 YYYY-MM-DD。
 必须调用 convert_time，不要自己计算 Unix 秒。"""
 
 
@@ -19,7 +20,7 @@ def format_unix(ts: int) -> str:
 
 
 def main() -> None:
-    llm = build_llm(LLMSettings()).bind_tools([convert_time])
+    llm = build_llm(get_settings().llm).bind_tools([convert_time])
     print("输入自然语言时间描述，例如：最近两周。空行或 /exit 退出。")
     while True:
         text = input("> ").strip()

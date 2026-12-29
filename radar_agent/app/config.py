@@ -1,19 +1,31 @@
 """Typed application configuration."""
 from pathlib import Path
+from typing import Literal
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class LLMSettings(BaseModel):
+class DeepSeekSettings(BaseModel):
+    base_url: str = "https://api.deepseek.com"
+    api_key: str = Field(min_length=1)
+    chat_model: str = "deepseek-flash"
+
+
+class OllamaSettings(BaseModel):
     base_url: str = "http://127.0.0.1:11434"
     chat_model: str = "richardyoung/qwen3-4b-instruct-2507-abliterated:latest"
     embedding_model: str = "nomic-embed-text"
-    temperature: float = 0.2  # 回答的随机性。0.0 最确定，1.0 最随机。
-    timeout: float = 120  # 请求超时时间，单位秒。
     keep_alive: str | int = "5m"  # 保持连接时间，单位秒或字符串。
     num_ctx: int = 32768  # 上下文长度，超过会被截断。
+
+
+class LLMSettings(BaseModel):
+    provider: Literal["deepseek", "ollama"]
+    temperature: float = 0.2  # 回答的随机性。0.0 最确定，1.0 最随机。
+    timeout: float = 120  # 请求超时时间，单位秒。
     thinking_enabled: bool = False  # 是否启用思考模式。
-    provider: str = "ollama"  # EXTEND: add OpenAI-compatible provider selection.
+    deepseek: DeepSeekSettings = Field(default_factory=DeepSeekSettings)
+    ollama: OllamaSettings = Field(default_factory=OllamaSettings)
 
 
 class MemorySettings(BaseModel):

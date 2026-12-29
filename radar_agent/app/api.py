@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from .agent.ag_ui import stream_events
 from .config import get_settings
-from .llm.factory import check_ollama
+from .llm.factory import check_llm
 
 app = FastAPI(title="天气雷达助手")
 assistant = None
@@ -105,4 +105,4 @@ def clear_memory():
 
 
 @app.get("/api/health")
-def health(): return check_ollama(get_settings().llm)
+def health(): return check_llm(get_settings().llm)

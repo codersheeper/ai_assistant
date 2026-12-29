@@ -2,7 +2,7 @@
 from pathlib import Path
 import asyncio
 from .config import get_settings
-from .llm.factory import build_llm, build_embeddings, check_ollama
+from .llm.factory import build_llm, build_embeddings, check_llm
 from .planning.react_planner import ReActPlanner
 from .tools.registry import registry
 from .tools.store import DataStore
@@ -35,7 +35,7 @@ def build_assistant() -> RadarAssistant:
 
 
 def main() -> None:
-    status = check_ollama(get_settings().llm)
+    status = check_llm(get_settings().llm)
     if not status["reachable"] or status["missing"]: print(status["message"]); return
     assistant = build_assistant(); bind_assistant(assistant)
     print("天气雷达助手已启动。/file 路径 入库，/kb 查看，/kb rm 编号 删除，/clear 清空，/exit 退出。")
