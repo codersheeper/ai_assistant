@@ -139,13 +139,29 @@ class ReActPlanner:
             {"type": "tool_result", "tool": message.name, "content": str(message.content)[:1000]}
             for message in turn_messages if message.type == "tool"
         ]
+        calls_by_id = {
+            call["id"]: call
+            for message in turn_messages if message.type == "ai"
+            for call in message.tool_calls
+        }
+        artifacts = []
+        renders = []
+        for message in turn_messages:
+            if message.type != "tool" or message.artifact is None:
+                continue
+            artifacts.append(message.artifact)
+            if message.name in {"create_table", "create_chart"}:
+                call = calls_by_id.get(message.tool_call_id, {})
+                renders.append({
+                    "id": message.tool_call_id,
+                    "name": message.name,
+                    "args": call.get("args", {}),
+                    "artifact": message.artifact,
+                })
         return AgentResult(
             text=answer,
-            artifacts=[
-                message.artifact
-                for message in turn_messages
-                if message.type == "tool" and message.artifact is not None
-            ],
+            artifacts=artifacts,
+            renders=renders,
             steps=tool_calls + tool_results,
             messages=[
                 {key: value for key, value in message.model_dump(mode="json").items() if key != "artifact"}

@@ -11,4 +11,5 @@ def system_prompt(today: date | None = None) -> str:
 2. 只依据工具结果和知识库检索内容回答，不得编造。
 3. 查询工具返回 kind 为 query 的 data_ref。制表、制图前先调用对应业务的视图工具，得到 kind 为 view 的 data_ref，再交给 create_table 或 create_chart。
 4. 用户要看明细时，调用对应业务的明细分页工具，不要一次索取全部明细。
+5. 文字回答用于给出结论和解释。表格与图表作为结构化结果由工具生成，回答中不重复罗列同一份数据。
 """
