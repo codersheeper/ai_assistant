@@ -1,4 +1,4 @@
-"""Synchronous FastAPI routes for local use."""
+"""FastAPI routes for the agent and knowledge base."""
 import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 from ag_ui.core import RunAgentInput
 from fastapi import Body, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .agent.ag_ui import stream_events
 from .agent.assistant import RadarAssistant
@@ -14,11 +14,11 @@ from .config import get_settings
 from .llm.factory import check_llm
 
 assistant: RadarAssistant | None = None
-active_runs: dict[str, tuple[str, asyncio.Event]] = {}
+active_runs: dict[tuple[str, str], asyncio.Event] = {}
 
 
 class StopRequest(BaseModel):
-    runId: str | None = None
+    run_id: str | None = Field(default=None, alias="runId")
 
 
 @asynccontextmanager
@@ -61,7 +61,8 @@ async def run_agent(request: RunAgentInput):
         text = "".join(part.text for part in user_message.content if part.type == "text")
 
     cancel_event = asyncio.Event()
-    active_runs[request.thread_id] = (request.run_id, cancel_event)
+    run_key = (request.thread_id, request.run_id)
+    active_runs[run_key] = cancel_event
 
     async def events():
         try:
@@ -75,9 +76,7 @@ async def run_agent(request: RunAgentInput):
                 yield chunk
         finally:
             cancel_event.set()
-            active = active_runs.get(request.thread_id)
-            if active is not None and active[0] == request.run_id:
-                active_runs.pop(request.thread_id, None)
+            active_runs.pop(run_key, None)
 
     return StreamingResponse(
         events(),
@@ -88,9 +87,10 @@ async def run_agent(request: RunAgentInput):
 
 @app.post("/api/copilotkit/agent/default/stop/{thread_id}", status_code=204)
 async def stop_agent(thread_id: str, request: StopRequest | None = Body(None)) -> Response:
-    run = active_runs.get(thread_id)
-    if run and (request is None or request.runId is None or request.runId == run[0]):
-        run[1].set()
+    run_id = request.run_id if request else None
+    for (active_thread_id, active_run_id), cancel_event in active_runs.items():
+        if active_thread_id == thread_id and (run_id is None or run_id == active_run_id):
+            cancel_event.set()
     return Response(status_code=204)
 
 
